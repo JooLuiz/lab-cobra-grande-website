@@ -14,29 +14,30 @@ Built with a focus on **near-zero operating costs**, **internal admin management
 
 ## Architecture Overview
 
-- **Frontend:** React + Vite + TypeScript + Tailwind CSS *(SPA)*
+- **Frontend:** React + Vite + TypeScript + Tailwind CSS _(SPA)_
 - **Auth & Database:** Supabase (PostgreSQL + Row Level Security + Google OAuth)
 - **Digital Library Storage:** Google Drive (public read-only folder) — Supabase stores only metadata, lightweight cover images, and direct-download links to stay within the free tier.
 - **Hosting:** Cloudflare Pages or Vercel (free tier, auto-deploy via GitHub)
 - **Keep-Alive:** GitHub Actions scheduled workflow (prevents Supabase free-tier 7-day inactivity pause)
 
 ### Why React + Supabase?
+
 Separating data-fetching, types, validation, and hooks from the UI layer allows future code reuse with **React Native / Expo** (only the UI views need to be rewritten; services, types, and Supabase logic stay intact).
 
 ---
 
 ## Digital Library Storage (Google Drive)
 
-- PDFs are hosted in a public **read-only** Google Drive folder (*"Anyone with the link can view/download"*).
+- PDFs are hosted in a public **read-only** Google Drive folder (_"Anyone with the link can view/download"_).
 - The database (`books.file_url`) stores only the file URL.
 - In `bookService.ts`, convert standard Google Drive share links into direct download links:
 
 ```ts
 export function toDriveDirectDownloadUrl(shareUrl: string): string {
-  const match = shareUrl.match(/\/d\/([a-zA-Z0-9_-]+)/)
+  const match = shareUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
   return match
     ? `[https://drive.google.com/uc?export=download&id=$](https://drive.google.com/uc?export=download&id=$){match[1]}`
-    : shareUrl
+    : shareUrl;
 }
 ```
 
@@ -87,7 +88,7 @@ Save SQL definitions in `supabase/migrations/` so the schema is reproducible.
    - `role` (text: `'user'` | `'admin'`, default `'user'`)
    - `created_at` (timestamptz)
 
-2. **`activities`** *(unified table for classes & events)*
+2. **`activities`** _(unified table for classes & events)_
    - `id` (uuid, PK)
    - `kind` (text: `'class'` | `'event'`)
    - `schedule_type` (text: `'fixed'` | `'sporadic'`)
@@ -106,9 +107,9 @@ Save SQL definitions in `supabase/migrations/` so the schema is reproducible.
    - `activity_id` (uuid, FK -> `activities.id`)
    - `status` (text: `'confirmed'` | `'waitlist'` | `'cancelled'`)
    - `created_at` (timestamptz)
-   - *Unique constraint on `(user_id, activity_id)`*
+   - _Unique constraint on `(user_id, activity_id)`_
 
-4. **`books`** *(public digital library)*
+4. **`books`** _(public digital library)_
    - `id` (uuid, PK)
    - `title` (text)
    - `author` (text)
@@ -142,7 +143,7 @@ name: Supabase Keep-Alive
 
 on:
   schedule:
-    - cron: '0 12 */3 * *' # Runs every 3 days at 12:00 UTC
+    - cron: "0 12 */3 * *" # Runs every 3 days at 12:00 UTC
   workflow_dispatch:
 
 jobs:
@@ -185,9 +186,27 @@ VITE_SUPABASE_ANON_KEY=
 
 ## Local Development
 
+Requires **Node 22** (`nvm use` reads `.nvmrc`) and npm.
+
 ```bash
-npm install
+npm ci
+# Only needed once Supabase is wired in (Auth item): copy and fill in your credentials
 cp .env.example .env
-# Fill in your Supabase credentials in .env
-npm run dev
 ```
+
+```bash
+npm run dev                      # Start the Vite dev server
+npm run lint                     # ESLint (0 warnings) + Prettier check
+npm run format                   # Format every file with Prettier
+npm run typecheck                # Type-check app, config and visual specs
+npm test                         # Vitest unit tests with coverage (80% thresholds)
+npx playwright install chromium  # Once: download the browser for visual specs
+npm run test:visual              # Playwright visual specs (screenshots in visual-results/)
+npm run build                    # Type-check and build to dist/
+```
+
+### Internationalization (i18n)
+
+- All UI text lives in `src/i18n/locales/pt-BR.ts`. Plain text in JSX fails `npm run lint`, and an unknown `t()` key fails `npm run typecheck`.
+- To add a language, create `src/i18n/locales/<lang>.ts` with the same shape as `ptBR` and register it in `resources` in `src/i18n/index.ts`.
+- Admin-entered content (titles, descriptions, books) is data and is not translated.
