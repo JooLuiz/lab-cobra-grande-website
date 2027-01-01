@@ -83,6 +83,7 @@ as $$
 declare
   v_max int;
   v_confirmed int;
+  v_next uuid;
 begin
   if old.status <> 'confirmed' then
     return old;
@@ -108,15 +109,18 @@ begin
     end if;
   end if;
 
-  update public.registrations
-  set status = 'confirmed'
-  where id = (
-    select r.id
-    from public.registrations r
-    where r.activity_id = old.activity_id and r.status = 'waitlist'
-    order by r.created_at, r.id
-    limit 1
-  );
+  -- Waitlist deletes do not take the activity lock, so the candidate is
+  -- row-locked and rows being deleted concurrently are skipped.
+  select r.id into v_next
+  from public.registrations r
+  where r.activity_id = old.activity_id and r.status = 'waitlist'
+  order by r.created_at, r.id
+  limit 1
+  for update skip locked;
+
+  if v_next is not null then
+    update public.registrations set status = 'confirmed' where id = v_next;
+  end if;
 
   return old;
 end;
