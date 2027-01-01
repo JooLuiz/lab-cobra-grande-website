@@ -79,44 +79,49 @@ export function toDriveDirectDownloadUrl(shareUrl: string): string {
 
 ## Database Schema (PostgreSQL / Supabase)
 
-Save SQL definitions in `supabase/migrations/` so the schema is reproducible.
+The schema lives in `supabase/migrations/` as three ordered Supabase CLI migrations: tables (`…_initial_schema.sql`), functions and triggers (`…_initial_schema_functions.sql`), grants and policies (`…_initial_schema_policies.sql`). To create the Supabase project, apply the migrations and configure Google OAuth, see [docs/supabase-setup.md](docs/supabase-setup.md).
 
-1. **`profiles`** (linked to `auth.users`)
-   - `id` (uuid, PK, references `auth.users.id`)
-   - `full_name` (text)
+Enumerations are `text` + `check` constraints (not Postgres enum types), so they are easy to migrate.
+
+1. **`profiles`** (linked to `auth.users`, created by a trigger on signup)
+   - `id` (uuid, PK, references `auth.users.id`, `on delete cascade`)
+   - `full_name` (text, from Google `full_name` or `name` metadata)
    - `email` (text)
    - `role` (text: `'user'` | `'admin'`, default `'user'`)
-   - `created_at` (timestamptz)
+   - `created_at` (timestamptz, default `now()`)
 
 2. **`activities`** _(unified table for classes & events)_
    - `id` (uuid, PK)
    - `kind` (text: `'class'` | `'event'`)
    - `schedule_type` (text: `'fixed'` | `'sporadic'`)
    - `title` (text)
-   - `description` (text)
-   - `schedule_info` (text or timestamptz)
-   - `location` (text)
-   - `max_slots` (int, nullable)
+   - `description` (text, nullable)
+   - `location` (text, nullable)
+   - `schedule_text` (text, required and non-blank for `fixed`, e.g. "Tuesdays, 7 pm")
+   - `starts_at` (timestamptz, required for `sporadic`)
+   - `ends_at` (timestamptz, nullable, `>= starts_at`)
+   - `max_slots` (int, nullable, `> 0`; null = unlimited)
    - `cover_url` (text, nullable)
    - `is_published` (boolean, default true)
-   - `created_at` (timestamptz)
+   - `created_at` (timestamptz, default `now()`)
 
 3. **`registrations`**
    - `id` (uuid, PK)
-   - `user_id` (uuid, FK -> `profiles.id`)
-   - `activity_id` (uuid, FK -> `activities.id`)
-   - `status` (text: `'confirmed'` | `'waitlist'` | `'cancelled'`)
-   - `created_at` (timestamptz)
-   - _Unique constraint on `(user_id, activity_id)`_
+   - `user_id` (uuid, FK -> `profiles.id`, `on delete cascade`)
+   - `activity_id` (uuid, FK -> `activities.id`, `on delete cascade`)
+   - `status` (text: `'confirmed'` | `'waitlist'`, always set by the database)
+   - `created_at` (timestamptz, default `now()`)
+   - _Unique constraint on `(user_id, activity_id)`; index on `(activity_id, status, created_at)`_
+   - _Cancelling a registration is a `DELETE` (there is no `'cancelled'` status)._
 
 4. **`books`** _(public digital library)_
    - `id` (uuid, PK)
    - `title` (text)
-   - `author` (text)
+   - `author` (text, nullable)
    - `category` (text, nullable)
    - `cover_url` (text, nullable)
-   - `file_url` (text — Google Drive direct download link)
-   - `created_at` (timestamptz)
+   - `file_url` (text, required — Google Drive direct download link)
+   - `created_at` (timestamptz, default `now()`)
 
 ---
 
@@ -128,9 +133,12 @@ Since this repository is **public**:
 - **Allowed on client:** `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 - **Strictly forbidden on client/repo:** `SUPABASE_SERVICE_ROLE_KEY`, Google OAuth `Client Secret`, or any private credentials.
 - **Row Level Security (RLS) must be enabled on ALL tables:**
-  - `activities` & `books`: public `SELECT`; `INSERT/UPDATE/DELETE` allowed only when `profiles.role = 'admin'`.
-  - `registrations`: authenticated users can `SELECT/INSERT/DELETE` only their own rows (`auth.uid() = user_id`); admins can `SELECT` all rows.
-  - `profiles`: users can read/update their own profile (except changing `role`); admins can read all.
+  - Admin checks use `public.is_admin()` (`security definer`), which reads `profiles.role` without recursing into `profiles` policies.
+  - `activities`: anon and users `SELECT` only `is_published = true` rows; admins `SELECT` all; `INSERT/UPDATE/DELETE` only for admins.
+  - `books`: public `SELECT` (anon included); `INSERT/UPDATE/DELETE` only for admins.
+  - `registrations`: authenticated users `INSERT` only their own row (`user_id = auth.uid()`), only for a published activity, once per activity; `SELECT` and `DELETE` only their own rows; admins `SELECT` all. Nobody can `UPDATE` a registration (no policy, no grant). Anon has no access.
+  - Registration `status` is set by a trigger: `confirmed` while confirmed rows < `max_slots` (always when null), otherwise `waitlist`; any client-sent value is ignored. Deleting a `confirmed` row promotes the oldest `waitlist` row. Changing `max_slots` does not rebalance existing rows.
+  - `profiles`: anon has no access; `authenticated` has only `SELECT` and `UPDATE (full_name)` column grants (no `INSERT/DELETE`, so `role` cannot be changed by clients); users read/update only their own row; admins read all.
 
 ---
 
@@ -194,12 +202,14 @@ npm ci
 cp .env.example .env
 ```
 
+Supabase project, migrations and Google OAuth setup: [docs/supabase-setup.md](docs/supabase-setup.md).
+
 ```bash
 npm run dev                      # Start the Vite dev server
 npm run lint                     # ESLint (0 warnings) + Prettier check
 npm run format                   # Format every file with Prettier
-npm run typecheck                # Type-check app, config and visual specs
-npm test                         # Vitest unit tests with coverage (80% thresholds)
+npm run typecheck                # Type-check app, config, visual specs and DB tests
+npm test                         # Vitest unit tests with coverage (80% thresholds) + offline PGlite DB tests
 npx playwright install chromium  # Once: download the browser for visual specs
 npm run test:visual              # Playwright visual specs (screenshots in visual-results/)
 npm run build                    # Type-check and build to dist/
