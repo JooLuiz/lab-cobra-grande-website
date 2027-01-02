@@ -53,6 +53,7 @@ In **SQL Editor**, run each file in the order above, one file per run.
 
 3. In Supabase, open **Authentication > Providers > Google**, enable it and paste the client ID and client secret. The secret stays in Supabase only; never put it in the repository.
 4. In **Authentication > URL Configuration**, set the **Site URL** and add every site URL to the redirect allow-list, for example `http://localhost:5173` for local development and the production URL once it exists.
+5. In **Authentication > Providers**, disable the **Email** provider (the site signs in with Google only). If you keep it, leave **Confirm email** enabled.
 
 ## 4. Promote the first admin
 
@@ -61,6 +62,8 @@ After the first admin has signed in with Google once (which creates their `profi
 ```sql
 update public.profiles set role = 'admin' where email = '…';
 ```
+
+Check that the statement updated exactly 1 row.
 
 Clients cannot change `role`; only the project owner can, through the SQL editor.
 

@@ -85,6 +85,30 @@ describe("status assignment", () => {
     }
     expect(statuses).toEqual(Array(5).fill("confirmed"));
   });
+
+  it("ignores a client-sent created_at so the waitlist order cannot be forged", async () => {
+    const activityId = await insertActivity(db, { max_slots: 1 });
+    const confirmed = await register(activityId);
+    const earlier = await register(activityId);
+    // Fixed past value keeps the order deterministic; the forged date is older still.
+    await setCreatedAt(earlier.id, "2020-06-01T00:00:00Z");
+    const forgerId = await createUser(db);
+    const forged = await asUser(db, forgerId, (tx) =>
+      tx.query<{ id: string; created_at: Date }>(
+        "insert into public.registrations (user_id, activity_id, created_at) values ($1, $2, $3) returning id, created_at",
+        [forgerId, activityId, "2000-01-01T00:00:00Z"],
+      ),
+    );
+    const row = forged.rows[0];
+    expect(row.created_at.getTime()).toBeGreaterThan(
+      Date.parse("2020-01-01T00:00:00Z"),
+    );
+
+    await cancel(confirmed);
+
+    expect(await statusOf(earlier.id)).toBe("confirmed");
+    expect(await statusOf(row.id)).toBe("waitlist");
+  });
 });
 
 describe("waitlist promotion", () => {

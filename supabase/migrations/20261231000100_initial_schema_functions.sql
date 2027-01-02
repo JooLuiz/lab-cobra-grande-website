@@ -37,7 +37,8 @@ as $$
   );
 $$;
 
--- Assigns the status server-side, ignoring any client-sent value.
+-- Assigns status and created_at server-side, ignoring any client-sent value
+-- (created_at drives waitlist order, so a client must not backdate it).
 -- Locking the activity row serializes concurrent sign-ups for the last slot.
 create function public.set_registration_status()
 returns trigger
@@ -49,6 +50,8 @@ declare
   v_max int;
   v_confirmed int;
 begin
+  new.created_at := now();
+
   select a.max_slots into v_max
   from public.activities a
   where a.id = new.activity_id

@@ -3,6 +3,11 @@
 
 -- Grants -------------------------------------------------------------------
 
+-- Definer helpers are not part of the API.
+revoke execute on function public.handle_new_user(), public.set_registration_status(), public.promote_waitlist() from public, anon, authenticated;
+revoke execute on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
 -- Profiles: anon has no access; users may only read and change their name.
 -- role can only be changed by the project owner (SQL editor).
 revoke all on table public.profiles from anon, authenticated;

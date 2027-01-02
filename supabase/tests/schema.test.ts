@@ -261,6 +261,24 @@ describe("row level security and functions", () => {
     expect(isAdmin?.provolatile).toBe("s");
   });
 
+  it("exposes only is_admin() to authenticated and no helper to anon", async () => {
+    const result = await db.query<{ fn: string; anon: boolean; auth: boolean }>(
+      `select f as fn,
+              has_function_privilege('anon', f, 'execute') as anon,
+              has_function_privilege('authenticated', f, 'execute') as auth
+       from unnest($1::text[]) as f
+       order by f`,
+      [DEFINER_FUNCTIONS.map((name) => `public.${name}()`)],
+    );
+    expect(result.rows).toEqual(
+      DEFINER_FUNCTIONS.map((name) => ({
+        fn: `public.${name}()`,
+        anon: false,
+        auth: name === "is_admin",
+      })),
+    );
+  });
+
   it("pins an empty search_path on every public function", async () => {
     const result = await db.query<{ proname: string }>(
       `select p.proname from pg_proc p

@@ -66,10 +66,11 @@ describe("signup trigger", () => {
 });
 
 describe("is_admin()", () => {
+  const query = "select public.is_admin() as value";
+
   it("is true only for an admin caller", async () => {
     const userId = await createUser(db);
     const adminId = await createAdmin(db);
-    const query = "select public.is_admin() as value";
 
     const asRegular = await asUser(db, userId, (tx) =>
       tx.query<{ value: boolean }>(query),
@@ -77,11 +78,15 @@ describe("is_admin()", () => {
     const asAdmin = await asUser(db, adminId, (tx) =>
       tx.query<{ value: boolean }>(query),
     );
-    const anon = await asAnon(db, (tx) => tx.query<{ value: boolean }>(query));
 
     expect(asRegular.rows[0].value).toBe(false);
     expect(asAdmin.rows[0].value).toBe(true);
-    expect(anon.rows[0].value).toBe(false);
+  });
+
+  it("cannot be called by anon", async () => {
+    await expect(asAnon(db, (tx) => tx.query(query))).rejects.toThrow(
+      /permission denied for function is_admin/,
+    );
   });
 });
 
