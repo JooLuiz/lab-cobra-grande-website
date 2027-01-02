@@ -27,7 +27,7 @@ export default tseslint.config(
     settings: { react: { version: "detect" } },
   },
   {
-    files: ["*.config.{js,ts}", "visual/**/*.ts"],
+    files: ["*.config.{js,ts}", "visual/**/*.ts", "supabase/tests/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
   {
