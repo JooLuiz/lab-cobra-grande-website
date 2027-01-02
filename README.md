@@ -1,6 +1,6 @@
-# Cultural Group Platform
+# Lab Cobra Grande Website
 
-Web platform for a cultural collective to manage and publish recurring/sporadic classes, cultural events (with user registration), and a public digital library.
+Web platform for a cultural collective called "Lab Cobra Grande" to manage and publish recurring/sporadic classes, cultural events (with user registration), and a public digital library.
 
 Built with a focus on **near-zero operating costs**, **internal admin management**, **public-repository safety**, and a clean separation of concerns to ease a future **React Native (Expo)** mobile app port.
 

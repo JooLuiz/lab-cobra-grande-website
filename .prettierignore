@@ -4,3 +4,4 @@ playwright-report
 test-results
 visual-results
 package-lock.json
+supabase/.temp

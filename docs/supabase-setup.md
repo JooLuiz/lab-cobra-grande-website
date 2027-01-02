@@ -32,11 +32,15 @@ The schema is split into three ordered files in `supabase/migrations/`:
 **Option A: Supabase CLI**
 
 ```bash
-supabase link --project-ref <project-ref>
-supabase db push
+npx supabase login
+npx supabase link --project-ref <project-ref>
+npx supabase db push --remote
 ```
 
-If the CLI asks for `supabase/config.toml`, run `supabase init` first (the file holds no secrets).
+- `<project-ref>` is the subdomain of the Project URL (`https://<project-ref>.supabase.co`).
+- `link` asks for the database password (the `postgres` password set at project creation; reset it in **Project Settings > Database** if needed).
+- Without `--remote`, `db push` targets the local Docker stack instead of the linked project.
+- `supabase/config.jsonc` is already committed (no secrets). The CLI keeps the link state in `supabase/.temp/`, which is git-ignored.
 
 **Option B: SQL editor**
 
